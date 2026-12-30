@@ -2185,6 +2185,13 @@ footer {
     visibility: visible;
 }
 
+.flip-card.rich .skill-cover,
+.flip-card.rich .skill-cover *,
+.flip-card.rich .skill-body {
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .flip-card.rich .flip-face {
         transition-delay: 0s !important;
