@@ -2167,3 +2167,26 @@ footer {
         scroll-behavior: auto !important;
     }
 }
+
+/* hide the face pointing away (fixes iOS Safari showing the front through the back) */
+.flip-card.rich .flip-face {
+    transition: visibility 0s linear 0.35s, border-color 0.3s, box-shadow 0.3s;
+}
+
+.flip-card.rich .flip-back {
+    visibility: hidden;
+}
+
+.flip-card.rich.flipped .flip-front {
+    visibility: hidden;
+}
+
+.flip-card.rich.flipped .flip-back {
+    visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flip-card.rich .flip-face {
+        transition-delay: 0s !important;
+    }
+}
