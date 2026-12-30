@@ -40,7 +40,7 @@ const observer = new IntersectionObserver(function(entries) {
     });
 }, observerOptions);
 
-document.querySelectorAll('.about, .expertise, .portfolio, .journey, .contact').forEach(section => {
+document.querySelectorAll('.about, .expertise, .portfolio, .ai-skills, .certifications, .journey, .contact').forEach(section => {
     section.style.opacity = '0';
     section.style.transform = 'translateY(20px)';
     section.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
@@ -299,3 +299,286 @@ function typeRole() {
 }
 
 if (typingEl) typeRole();
+
+// Flip cards
+document.querySelectorAll('.flip-card').forEach(card => {
+    const toggle = () => {
+        card.classList.toggle('flipped');
+        card.setAttribute('aria-pressed', card.classList.contains('flipped'));
+    };
+
+    card.addEventListener('click', toggle);
+
+    card.addEventListener('keydown', e => {
+        if (e.target !== card) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggle();
+        }
+    });
+
+    card.querySelectorAll('a').forEach(link => {
+        link.addEventListener('click', e => e.stopPropagation());
+    });
+});
+
+// Skills slider (centered focus + endless loop)
+const skillsSlider = document.getElementById('skillsSlider');
+const sliderPrev = document.querySelector('.slider-prev');
+const sliderNext = document.querySelector('.slider-next');
+
+if (skillsSlider && skillsSlider.querySelectorAll('.flip-card').length >= 3) {
+    const originals = Array.from(skillsSlider.querySelectorAll('.flip-card'));
+    const n = originals.length;
+    const step = () => originals[1].offsetLeft - originals[0].offsetLeft;
+
+    // how many extra copies of the whole set to place on each side
+    const k = Math.max(1, Math.ceil((skillsSlider.clientWidth * 1.5) / (n * step())));
+
+    const makeSet = () => {
+        const frag = document.createDocumentFragment();
+        originals.forEach(card => {
+            const c = card.cloneNode(true);
+            c.classList.add('is-clone');
+            c.setAttribute('aria-hidden', 'true');
+            c.setAttribute('tabindex', '-1');
+            c.querySelectorAll('a').forEach(a => a.setAttribute('tabindex', '-1'));
+            c.addEventListener('click', e => {
+                if (!e.target.closest('a')) c.classList.toggle('flipped');
+            });
+            frag.appendChild(c);
+        });
+        return frag;
+    };
+
+    for (let i = 0; i < k; i++) {
+        skillsSlider.insertBefore(makeSet(), originals[0]);
+        skillsSlider.appendChild(makeSet());
+    }
+
+    const cards = Array.from(skillsSlider.querySelectorAll('.flip-card'));
+    const posFor = card => card.offsetLeft - (skillsSlider.clientWidth - card.offsetWidth) / 2;
+    let current = null;
+
+    const update = () => {
+        const box = skillsSlider.getBoundingClientRect();
+        const mid = box.left + box.width / 2;
+        let best = null;
+        let bestDist = Infinity;
+
+        cards.forEach(card => {
+            const r = card.getBoundingClientRect();
+            const dist = Math.abs(r.left + r.width / 2 - mid);
+            const t = Math.min(dist / step(), 1.5);
+
+            card.style.setProperty('--s', (1.06 - 0.18 * t).toFixed(3));
+            card.style.setProperty('--b', (2.5 * t).toFixed(2) + 'px');
+            card.style.setProperty('--o', (1 - 0.4 * t).toFixed(3));
+
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = card;
+            }
+        });
+
+        current = best;
+        cards.forEach(card => {
+            const isCenter = card === best;
+            card.classList.toggle('is-center', isCenter);
+            if (!isCenter && card.classList.contains('flipped')) {
+                card.classList.remove('flipped');
+                card.setAttribute('aria-pressed', 'false');
+            }
+        });
+    };
+
+    // instant, invisible reposition (no snapping, no animation)
+    const jump = left => {
+        skillsSlider.classList.add('jumping');
+        skillsSlider.style.scrollSnapType = 'none';
+        skillsSlider.style.scrollBehavior = 'auto';
+        skillsSlider.scrollLeft = left;
+        update();
+        void skillsSlider.offsetWidth;
+        skillsSlider.style.scrollSnapType = '';
+        skillsSlider.style.scrollBehavior = '';
+        skillsSlider.classList.remove('jumping');
+    };
+
+    // if scrolling ended on a clone, hop to the identical real card
+    const normalize = () => {
+        const w = originals[0].offsetLeft - cards[(k - 1) * n].offsetLeft;
+        const start = posFor(originals[0]) - step() / 2;
+        const wrapped = start + (((skillsSlider.scrollLeft - start) % w) + w) % w;
+        if (Math.abs(wrapped - skillsSlider.scrollLeft) > 1) jump(wrapped);
+    };
+
+    const recenter = () => {
+        const idx = current ? cards.indexOf(current) % n : 0;
+        jump(posFor(originals[idx]));
+    };
+
+    const centerCard = card =>
+        skillsSlider.scrollTo({ left: posFor(card), behavior: 'smooth' });
+
+    sliderPrev.addEventListener('click', () =>
+        skillsSlider.scrollBy({ left: -step(), behavior: 'smooth' }));
+    sliderNext.addEventListener('click', () =>
+        skillsSlider.scrollBy({ left: step(), behavior: 'smooth' }));
+
+    // clicking a side card brings it to the middle instead of flipping it
+    skillsSlider.addEventListener('click', e => {
+        const card = e.target.closest('.flip-card');
+        if (card && !card.classList.contains('is-center')) {
+            e.preventDefault();
+            e.stopPropagation();
+            centerCard(card);
+        }
+    }, true);
+
+    skillsSlider.addEventListener('focusin', e => {
+        const card = e.target.closest('.flip-card');
+        if (card && !card.classList.contains('is-center')) centerCard(card);
+    });
+
+    let settle;
+    skillsSlider.addEventListener('scroll', () => {
+        update();
+        clearTimeout(settle);
+        settle = setTimeout(normalize, 140);
+    }, { passive: true });
+
+    let lastWidth = skillsSlider.clientWidth;
+    window.addEventListener('resize', () => {
+        if (skillsSlider.clientWidth !== lastWidth) {
+            lastWidth = skillsSlider.clientWidth;
+            recenter();
+        }
+    });
+    window.addEventListener('load', recenter);
+    recenter();
+}
+
+// Expertise card mouse glow
+document.querySelectorAll('.expertise-card').forEach(card => {
+    card.addEventListener('mousemove', e => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
+        card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
+    });
+});
+
+// Floating nav: sliding highlight, active section, scroll progress
+(function () {
+    const menu = document.getElementById('navMenu');
+    if (!menu) return;
+
+    const indicator = document.createElement('span');
+    indicator.className = 'nav-indicator';
+    menu.prepend(indicator);
+
+    const progress = document.createElement('div');
+    progress.className = 'scroll-progress';
+    document.body.appendChild(progress);
+
+    const links = Array.from(menu.querySelectorAll('a[href^="#"]'));
+    const sections = links
+        .map(link => ({ link, el: document.querySelector(link.getAttribute('href')) }))
+        .filter(item => item.el);
+
+    let currentLink = null;
+
+    function place(link, animate) {
+        if (!link || link.classList.contains('nav-cta') ||
+            getComputedStyle(indicator).display === 'none') {
+            indicator.style.opacity = '0';
+            return;
+        }
+        const l = link.getBoundingClientRect();
+        const m = menu.getBoundingClientRect();
+        if (!animate) indicator.style.transition = 'none';
+        indicator.style.width = l.width + 'px';
+        indicator.style.height = l.height + 'px';
+        indicator.style.transform =
+            'translate(' + (l.left - m.left) + 'px,' + (l.top - m.top) + 'px)';
+        indicator.style.opacity = '1';
+        if (!animate) {
+            void indicator.offsetWidth;
+            indicator.style.transition = '';
+        }
+    }
+
+    function update() {
+        const y = window.scrollY + window.innerHeight * 0.35;
+        let active = sections[0];
+        sections.forEach(item => {
+            const top = item.el.getBoundingClientRect().top + window.scrollY;
+            if (top <= y) active = item;
+        });
+
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        if (max > 0 && window.scrollY >= max - 4) {
+            active = sections[sections.length - 1];
+        }
+
+        links.forEach(link => link.classList.toggle('active', link === active.link));
+
+        if (active.link !== currentLink) {
+            const first = currentLink === null;
+            currentLink = active.link;
+            place(currentLink, !first);
+        }
+
+        progress.style.transform = 'scaleX(' + (max > 0 ? window.scrollY / max : 0) + ')';
+    }
+
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', () => { place(currentLink, false); update(); });
+    window.addEventListener('load', update);
+    if (document.fonts) document.fonts.ready.then(() => place(currentLink, false));
+    update();
+})();
+
+// Skill card tilt (center card only, mouse devices only)
+(function () {
+    const slider = document.getElementById('skillsSlider');
+    if (!slider) return;
+
+    const canTilt = window.matchMedia('(hover: hover)').matches &&
+                    !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!canTilt) return;
+
+    let tilted = null;
+
+    const reset = card => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+    };
+
+    slider.addEventListener('mousemove', e => {
+        const card = e.target.closest('.flip-card');
+        if (tilted && tilted !== card) {
+            reset(tilted);
+            tilted = null;
+        }
+        if (!card || !card.classList.contains('is-center')) return;
+
+        const r = card.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width;
+        const y = (e.clientY - r.top) / r.height;
+
+        card.style.setProperty('--ry', ((x - 0.5) * 10).toFixed(2) + 'deg');
+        card.style.setProperty('--rx', ((0.5 - y) * 8).toFixed(2) + 'deg');
+        card.style.setProperty('--gx', (x * 100).toFixed(1) + '%');
+        card.style.setProperty('--gy', (y * 100).toFixed(1) + '%');
+        tilted = card;
+    });
+
+    slider.addEventListener('mouseout', e => {
+        const card = e.target.closest('.flip-card');
+        if (card && !card.contains(e.relatedTarget)) {
+            reset(card);
+            if (tilted === card) tilted = null;
+        }
+    });
+})();
